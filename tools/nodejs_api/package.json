@@ -1,22 +1,22 @@
 {
-  "name": "ryugraph",
-  "version": "25.9.1",
-  "description": "An in-process property graph database management system built for query speed and scalability.",
+  "name": "@asiaostrich/ryugraph",
+  "version": "25.9.1-asiaostrich.1",
+  "description": "An in-process property graph database management system built for query speed and scalability. Security repack of ryugraph 25.9.1 by AsiaOstrich: identical engine binaries, cmake-js raised to ^8.0.0.",
   "main": "index.js",
   "module": "./index.mjs",
   "types": "./ryugraph.d.ts",
-  "exports":{
-    ".":{
+  "exports": {
+    ".": {
       "require": "./index.js",
       "import": "./index.mjs",
       "types": "./ryugraph.d.ts"
     }
   },
   "type": "commonjs",
-  "homepage": "https://ryugraph.io/",
+  "homepage": "https://github.com/AsiaOstrich/ryugraph/tree/asiaostrich/v25.9.1#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/predictable-labs/ryugraph.git"
+    "url": "git+https://github.com/AsiaOstrich/ryugraph.git"
   },
   "scripts": {
     "test": "mocha test --timeout 20000",
@@ -26,13 +26,19 @@
   },
   "author": "RyuGraph Team",
   "license": "MIT",
+  "engines": {
+    "node": "^20.17.0 || >=22.9.0"
+  },
   "devDependencies": {
     "chai": "^4.4.1",
     "mocha": "^10.4.0",
     "tmp": "^0.2.3"
   },
   "dependencies": {
-    "cmake-js": "^7.3.0",
+    "cmake-js": "^8.0.0",
     "node-addon-api": "^6.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -1,0 +1,13 @@
+{
+  "$comment": "The exact upstream npm tarball this fork repacks, and the engine binaries it must contain. repack.mjs refuses to produce anything if the downloaded tarball or any binary differs from what is recorded here. Values taken from `npm view ryugraph@25.9.1 dist.integrity` and `shasum -a 256 prebuilt/*` on 2026-10-24.",
+  "name": "ryugraph",
+  "version": "25.9.1",
+  "integrity": "sha512-a57PixLnfxBvAzlL/eb5kq7mYFBGnEt0erNw4LrnzoFfiyUIg0wh9BdkgCYMsPFAInBhHgTVvhxALVvT/3fLQg==",
+  "prebuilt": {
+    "ryujs-darwin-arm64.node": "624df4b8cb0f23af661f0245ffe67d21c77e145da767e033be172dce9f3c6138",
+    "ryujs-darwin-x64.node": "4af06c9822ad6b7f32ee78c4b5bee9a8f428c39484527dd4e6bd2432563e1ab5",
+    "ryujs-linux-arm64.node": "d03950c6029709d1ccf92f8dc0107d0dcef47a5d5728d74caa7a1989c3b87767",
+    "ryujs-linux-x64.node": "d03950c6029709d1ccf92f8dc0107d0dcef47a5d5728d74caa7a1989c3b87767",
+    "ryujs-win32-x64.node": "58448df63d4dc7ab23002ae98429ce7e9dde2c7c3f4ca9939888c75887ca026e"
+  }
+}
