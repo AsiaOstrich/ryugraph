@@ -30,7 +30,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -125,4 +125,6 @@ const count = files(outTgz);
 const upstreamCount = files(upstreamTgz);
 if (count !== upstreamCount) fail(1, `repacked tarball has ${count} files, upstream has ${upstreamCount}`);
 console.log(`repack: ${count} files, same as upstream`);
+// About 400 MB extracted; kept on failure for inspection, removed on success.
+rmSync(work, { recursive: true, force: true });
 console.log(outTgz);

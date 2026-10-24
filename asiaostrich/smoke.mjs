@@ -15,7 +15,7 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -96,4 +96,6 @@ if (!cmakeJs.startsWith("8.")) {
   console.error("smoke: cmake-js is not 8.x");
   process.exit(1);
 }
+// Kept on failure for inspection, removed on success.
+rmSync(dir, { recursive: true, force: true });
 console.log("smoke: all checks passed");

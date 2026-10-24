@@ -53,7 +53,31 @@ vulnerable cmake-js/tar, dependents should return to `ryugraph` and this package
 Nothing here is meant to diverge from upstream; the branch `asiaostrich/v25.9.1` sits on upstream commit
 `88c4cc4`, the commit whose `tools/nodejs_api/package.json` matches the published 25.9.1 tarball.
 
-Releases are built by `.github/workflows/publish.yml` from a GitHub Release, with npm provenance.
+### Releasing
+
+npm does not let OIDC trusted publishing create a package's first version
+([npm/cli#8544](https://github.com/npm/cli/issues/8544)), so the first version is published by hand
+and every later one by `.github/workflows/publish.yml`.
+
+**First version (`25.9.1-asiaostrich.1`), by hand, once:**
+
+1. `git checkout asiaostrich/v25.9.1`
+2. `node asiaostrich/repack.mjs` (prints the tarball path; refuses if upstream's tarball or a binary differs)
+3. `node asiaostrich/smoke.mjs asiaostrich/dist/asiaostrich-ryugraph-25.9.1-asiaostrich.1.tgz` (must end with `all checks passed`)
+4. `npm login` as the `asiaostrich` account (2FA)
+5. `npm publish asiaostrich/dist/asiaostrich-ryugraph-25.9.1-asiaostrich.1.tgz --access public --tag latest`
+
+This version has **no npm provenance**; the sha256 table above is how it can be checked against upstream.
+
+**Later versions, from a GitHub Release:**
+
+1. Bump `version` in `tools/nodejs_api/package.json` (for example `25.9.1-asiaostrich.2`) and commit.
+2. Configure the trusted publisher, right before releasing — npm expires a configuration that no
+   publish uses within 2 days ([docs](https://docs.npmjs.com/trusted-publishers)):
+   `npx npm@latest trust github @asiaostrich/ryugraph --repository AsiaOstrich/ryugraph --file publish.yml --allow-publish`
+3. Create a GitHub Release with tag `v<version>` **targeting the `asiaostrich/v25.9.1` branch**. This
+   repository's default branch is upstream's `main`, which has no copy of `publish.yml`; a Release
+   created from `main` runs nothing.
 
 ---
 
