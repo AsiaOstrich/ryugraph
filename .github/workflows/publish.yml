@@ -59,10 +59,12 @@ jobs:
       # database and round-trips a row, and fails if npm audit still reports
       # tar or cmake-js.
       - name: Consumer smoke test
-        run: node asiaostrich/smoke.mjs dist/asiaostrich-ryugraph-*.tgz
+        run: node asiaostrich/smoke.mjs ./dist/asiaostrich-ryugraph-*.tgz
 
       # The version is a semver prerelease (25.9.1-asiaostrich.N); npm >= 11
       # refuses to publish a prerelease without an explicit --tag. It is the
-      # only line of this package, so it is `latest`.
+      # only line of this package, so it is `latest`. The ./ prefix matters:
+      # npm reads a bare dist/<file>.tgz as a GitHub shorthand (user/repo) and
+      # refuses it with EALLOWGIT.
       - name: Publish (OIDC trusted publishing)
-        run: npm publish dist/asiaostrich-ryugraph-*.tgz --access public --tag latest
+        run: npm publish ./dist/asiaostrich-ryugraph-*.tgz --access public --tag latest
