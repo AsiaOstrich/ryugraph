@@ -10,12 +10,23 @@ cannot reach it and npm `overrides` do not travel with a published package, so a
 `ryugraph` cannot fix this for its own users. [EngramGraph](https://github.com/AsiaOstrich/EngramGraph)
 publishes this package so it can.
 
+**Since `25.9.1-asiaostrich.2`: a consumer install has no tar at all.** In December 2026 new advisories
+put every tar below 8.0.2 in range, and cmake-js 8.0.0 still depends on `tar ^7.5.6`. tar 8 cannot be
+forced under it: tar 8's `extract()` without a file returns a Promise, and cmake-js's downloader pipes a
+gunzip stream into it, so the build would break. Since cmake-js is only used to build from source (see
+below), it is now a `devDependency`: a consumer's npm never installs it, and so never installs tar.
+When `install.js` builds from source it runs `npm install` in `ryu-source/tools/nodejs_api`, which
+installs dev dependencies there, with `overrides` pinning tar to `^7.5.24` (the latest 7.x; it still
+falls in the `<8.0.0` advisory ranges). Known gap: a consumer who installs with `--omit=dev` on a
+platform without a prebuilt engine passes that setting to the nested `npm install`, which then has no
+cmake-js and the from-source build fails.
+
 **What differs from `ryugraph@25.9.1`.** The published tarball is upstream's own `ryugraph-25.9.1.tgz`
 (sha512 checked against the registry) with three files replaced, and nothing rebuilt:
 
 | File in the tarball | Change |
 |---|---|
-| `package.json` | `name` `@asiaostrich/ryugraph`; `version` `25.9.1-asiaostrich.1`; `cmake-js` `^7.3.0` → `^8.0.0`; `engines.node` `^20.17.0 \|\| >=22.9.0` (cmake-js 8's own requirement); `repository`, `homepage`, `description`, `publishConfig` |
+| `package.json` | `name` `@asiaostrich/ryugraph`; `version` `25.9.1-asiaostrich.2`; `cmake-js` `^7.3.0` → `^8.0.0` and moved to `devDependencies`; `overrides` `tar` `^7.5.24`; `engines.node` `^20.17.0 \|\| >=22.9.0` (cmake-js 8's own requirement); `repository`, `homepage`, `description`, `publishConfig` |
 | `ryu-source/tools/nodejs_api/package.json` | the same, without the `install` script (this is the file `install.js` runs `npm install` in when it builds from source) |
 | `README.md` | this section added |
 

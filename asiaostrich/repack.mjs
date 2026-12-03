@@ -41,7 +41,7 @@ const OURS_PATH = join(ROOT, "tools", "nodejs_api", "package.json");
 const OURS = JSON.parse(readFileSync(OURS_PATH, "utf8"));
 
 /** Top-level fields this fork is allowed to change. Anything else differing is a mistake. */
-const INTENDED_CHANGES = ["name", "version", "description", "homepage", "repository", "engines", "publishConfig"];
+const INTENDED_CHANGES = ["name", "version", "description", "homepage", "repository", "engines", "publishConfig", "overrides"];
 /** Dependencies this fork is allowed to change. */
 const INTENDED_DEPENDENCY_CHANGES = ["cmake-js"];
 
@@ -61,7 +61,10 @@ function run(cmd, args, opts = {}) {
 function withoutIntended(pkg) {
   const copy = JSON.parse(JSON.stringify(pkg));
   for (const k of INTENDED_CHANGES) delete copy[k];
-  for (const d of INTENDED_DEPENDENCY_CHANGES) delete copy.dependencies?.[d];
+  for (const d of INTENDED_DEPENDENCY_CHANGES) {
+    delete copy.dependencies?.[d];
+    delete copy.devDependencies?.[d];
+  }
   return JSON.stringify(copy);
 }
 

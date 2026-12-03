@@ -5,8 +5,15 @@
  *   1. `npm install <tgz>` into an empty directory — this runs install.js, which
  *      is the step a repack can break (it copies the prebuilt engine into place).
  *   2. require() the package, open an on-disk database, write and read back a row.
- *   3. `npm audit` in that directory: no advisory on tar or cmake-js, and the
- *      installed cmake-js is 8.x.
+ *   3. `npm audit` in that directory: no advisory on tar or cmake-js, and
+ *      neither tar nor cmake-js is installed for a consumer at all (cmake-js is
+ *      only needed to build from source, so it is a dev dependency).
+ *   4. The build-from-source path: `npm install --ignore-scripts` in the
+ *      package's own ryu-source/tools/nodejs_api (where install.js runs
+ *      `npm install` when there is no prebuilt engine) resolves cmake-js 8.x
+ *      and tar >= 7.5.24 (tar 8 changed extract() to return a Promise, which
+ *      cmake-js 8.0.0's downloader cannot pipe into), and the tar that cmake-js loads extracts a gzipped
+ *      tarball the way cmake-js's downloader does (tar.extract on a stream).
  *
  * Exit 0 all checks passed, 1 a check failed, 2 a tool failed to run (so
  * "found nothing" and "never looked" cannot look alike).
@@ -15,9 +22,10 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 const tgz = process.argv[2] && resolve(process.argv[2]);
 if (!tgz) {
@@ -89,13 +97,68 @@ if (bad.length) {
   process.exit(1);
 }
 
-const cmakeJs = JSON.parse(readFileSync(join(dir, "node_modules", "cmake-js", "package.json"), "utf8")).version;
-const tar = JSON.parse(readFileSync(join(dir, "node_modules", "tar", "package.json"), "utf8")).version;
-console.log(`smoke: installed cmake-js@${cmakeJs}, tar@${tar}`);
+for (const p of ["cmake-js", "tar"]) {
+  if (existsSync(join(dir, "node_modules", p))) {
+    console.error(`smoke: ${p} is installed for a consumer; it should only be a build-from-source dev dependency`);
+    process.exit(1);
+  }
+}
+console.log("smoke: consumer install has neither cmake-js nor tar");
+
+// 4. Build-from-source path, without compiling: install the nested package's
+//    dependencies as install.js would, then use cmake-js's own tar.
+const src = join(dir, "src");
+mkdirSync(src);
+execFileSync("tar", ["-xzf", tgz, "-C", src]);
+const nested = join(src, "package", "ryu-source", "tools", "nodejs_api");
+try {
+  execFileSync("npm", ["install", "--ignore-scripts", "--no-fund", "--no-audit"], { cwd: nested, stdio: "inherit" });
+} catch (e) {
+  console.error(`smoke: npm install in ${nested} failed: ${e.message}`);
+  process.exit(2);
+}
+const ver = (p) => JSON.parse(readFileSync(join(p, "package.json"), "utf8")).version;
+const cmakeDir = join(nested, "node_modules", "cmake-js");
+const cmakeJs = ver(cmakeDir);
+// The tar cmake-js's downloader.js would load: resolve "tar" from there and walk up to its package root.
+let tarPkg = dirname(createRequire(join(cmakeDir, "lib", "downloader.js")).resolve("tar"));
+while (!(existsSync(join(tarPkg, "package.json")) && JSON.parse(readFileSync(join(tarPkg, "package.json"), "utf8")).name === "tar")) {
+  const up = dirname(tarPkg);
+  if (up === tarPkg) { console.error("smoke: could not find the tar package cmake-js loads"); process.exit(2); }
+  tarPkg = up;
+}
+const tarVer = ver(tarPkg);
+console.log(`smoke: build-from-source resolves cmake-js@${cmakeJs}, and cmake-js loads tar@${tarVer}`);
+const [maj, min, pat] = tarVer.split(".").map(Number);
 if (!cmakeJs.startsWith("8.")) {
-  console.error("smoke: cmake-js is not 8.x");
+  console.error("smoke: build-from-source cmake-js is not 8.x");
   process.exit(1);
 }
+if (maj !== 7 || min < 5 || (min === 5 && pat < 24)) {
+  console.error("smoke: build-from-source tar is not 7.x at 7.5.24 or later");
+  process.exit(1);
+}
+const fixture = join(dir, "fixture");
+mkdirSync(join(fixture, "node-headers", "include"), { recursive: true });
+writeFileSync(join(fixture, "node-headers", "include", "node.h"), "/* fixture */\n");
+const fixtureTgz = join(dir, "fixture.tgz");
+execFileSync("tar", ["-czf", fixtureTgz, "-C", fixture, "node-headers"], { env: { ...process.env, COPYFILE_DISABLE: "1" } });
+const out = join(dir, "extracted");
+mkdirSync(out);
+const extractProbe = `
+  const fs = require("fs");
+  const zlib = require("zlib");
+  const tar = require(${JSON.stringify(tarPkg)});
+  fs.createReadStream(${JSON.stringify(fixtureTgz)}).pipe(zlib.createGunzip()).pipe(tar.extract({ cwd: ${JSON.stringify(out)}, strip: 1 }))
+    .on("finish", () => process.exit(fs.existsSync(require("path").join(${JSON.stringify(out)}, "include", "node.h")) ? 0 : 3))
+    .on("error", (e) => { console.error(e); process.exit(1); });
+`;
+const x = spawnSync(process.execPath, ["-e", extractProbe], { stdio: "inherit" });
+if (x.status !== 0) {
+  console.error(`smoke: cmake-js's tar could not extract a tarball the way its downloader does (exit ${x.status})`);
+  process.exit(1);
+}
+console.log("smoke: cmake-js's tar extracts a gzipped tarball");
 // Kept on failure for inspection, removed on success.
 rmSync(dir, { recursive: true, force: true });
 console.log("smoke: all checks passed");
