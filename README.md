@@ -10,6 +10,8 @@ cannot reach it and npm `overrides` do not travel with a published package, so a
 `ryugraph` cannot fix this for its own users. [EngramGraph](https://github.com/AsiaOstrich/EngramGraph)
 publishes this package so it can.
 
+Reported upstream in [predictable-labs/ryugraph#49](https://github.com/predictable-labs/ryugraph/issues/49); the fix is offered back as [predictable-labs/ryugraph#51](https://github.com/predictable-labs/ryugraph/pull/51). This package is meant to go away once upstream ships cmake-js 8.
+
 **Since `25.9.1-asiaostrich.2`: a consumer install has no tar at all.** In December 2026 new advisories
 put every tar below 8.0.2 in range, and cmake-js 8.0.0 still depends on `tar ^7.5.6`. tar 8 cannot be
 forced under it: tar 8's `extract()` without a file returns a Promise, and cmake-js's downloader pipes a
