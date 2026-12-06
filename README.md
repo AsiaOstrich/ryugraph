@@ -28,7 +28,7 @@ cmake-js and the from-source build fails.
 
 | File in the tarball | Change |
 |---|---|
-| `package.json` | `name` `@asiaostrich/ryugraph`; `version` `25.9.1-asiaostrich.2`; `cmake-js` `^7.3.0` → `^8.0.0` and moved to `devDependencies`; `overrides` `tar` `^7.5.24`; `engines.node` `^20.17.0 \|\| >=22.9.0` (cmake-js 8's own requirement); `repository`, `homepage`, `description`, `publishConfig` |
+| `package.json` | `name` `@asiaostrich/ryugraph`; `version` `25.9.1-asiaostrich.3`; `cmake-js` `^7.3.0` → `^8.0.0` and moved to `devDependencies`; `overrides` `tar` `^7.5.24`; `engines.node` `^20.17.0 \|\| >=22.9.0` (cmake-js 8's own requirement); `repository`, `homepage`, `description`, `publishConfig` |
 | `ryu-source/tools/nodejs_api/package.json` | the same, without the `install` script (this is the file `install.js` runs `npm install` in when it builds from source) |
 | `README.md` | this section added |
 
