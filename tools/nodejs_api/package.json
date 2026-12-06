@@ -1,6 +1,6 @@
 {
   "name": "@asiaostrich/ryugraph",
-  "version": "25.9.1-asiaostrich.2",
+  "version": "25.9.1-asiaostrich.3",
   "description": "An in-process property graph database management system built for query speed and scalability. Security repack of ryugraph 25.9.1 by AsiaOstrich: identical engine binaries; cmake-js is needed only to build from source, so it is a dev dependency and a consumer install has no tar.",
   "main": "index.js",
   "module": "./index.mjs",
