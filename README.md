@@ -30,19 +30,23 @@ cmake-js and the from-source build fails.
 | `ryu-source/tools/nodejs_api/package.json` | the same, without the `install` script (this is the file `install.js` runs `npm install` in when it builds from source) |
 | `README.md` | this section added |
 
-The engine binaries are upstream's, byte for byte. `asiaostrich/upstream.json` records their sha256 and
+Four of the five engine binaries are upstream's, byte for byte. `asiaostrich/upstream.json` records their sha256 and
 `asiaostrich/repack.mjs` refuses to produce a tarball if any of them, or the upstream tarball itself, differs:
 
 | Binary | sha256 |
 |---|---|
 | `prebuilt/ryujs-darwin-arm64.node` | `624df4b8cb0f23af661f0245ffe67d21c77e145da767e033be172dce9f3c6138` |
 | `prebuilt/ryujs-darwin-x64.node` | `4af06c9822ad6b7f32ee78c4b5bee9a8f428c39484527dd4e6bd2432563e1ab5` |
-| `prebuilt/ryujs-linux-arm64.node` | `d03950c6029709d1ccf92f8dc0107d0dcef47a5d5728d74caa7a1989c3b87767` |
 | `prebuilt/ryujs-linux-x64.node` | `d03950c6029709d1ccf92f8dc0107d0dcef47a5d5728d74caa7a1989c3b87767` |
 | `prebuilt/ryujs-win32-x64.node` | `58448df63d4dc7ab23002ae98429ce7e9dde2c7c3f4ca9939888c75887ca026e` |
 
-The two linux files are identical in upstream's release too (the x86-64 engine under both names); this
-repack does not fix that.
+**`prebuilt/ryujs-linux-arm64.node` is not upstream's.** In upstream's release it is a byte-for-byte copy
+of the linux-x64 file (an x86-64 ELF; upstream's aarch64 CI job ran on an x86 machine), so it cannot load
+on arm64. `.github/workflows/arm64-build.yml` compiles the engine natively on GitHub's `ubuntu-24.04-arm`
+runner, and `repack.mjs --arm64 <file>` puts that file in the tarball after checking it is a 64-bit aarch64
+ELF that differs from both the x64 file and upstream's. Its sha256 is not pinned (it is produced in the same
+workflow run that publishes); `repack.mjs` writes its sha256 and the workflow run URL to
+`<tarball>.build-info.json`. A local build for checking is `asiaostrich/build-linux-arm64.sh` (Docker).
 
 **Where cmake-js is actually used.** Only when `install.js` builds from source: when
 `npm_config_build_from_source` is set, or when there is no `prebuilt/ryujs-<platform>-<arch>.node` for the
@@ -73,12 +77,17 @@ and every later one by `.github/workflows/publish.yml`.
 **First version (`25.9.1-asiaostrich.1`), by hand, once:**
 
 1. `git checkout asiaostrich/v25.9.1`
-2. `node asiaostrich/repack.mjs` (prints the tarball path; refuses if upstream's tarball or a binary differs)
+2. Build the arm64 engine (`asiaostrich/build-linux-arm64.sh ./ryujs-linux-arm64.node`, Docker) and run
+   `node asiaostrich/repack.mjs --arm64 ./ryujs-linux-arm64.node` (prints the tarball path; refuses if upstream's tarball or a binary differs)
 3. `node asiaostrich/smoke.mjs asiaostrich/dist/asiaostrich-ryugraph-25.9.1-asiaostrich.1.tgz` (must end with `all checks passed`)
 4. `npm login` as the `asiaostrich` account (2FA)
 5. `npm publish asiaostrich/dist/asiaostrich-ryugraph-25.9.1-asiaostrich.1.tgz --access public --tag latest`
 
 This version has **no npm provenance**; the sha256 table above is how it can be checked against upstream.
+
+**Trial run, publishes nothing:** run the `Build and verify @asiaostrich/ryugraph (native linux-arm64)`
+workflow by hand (Actions tab, or `gh workflow run arm64-build.yml --ref asiaostrich/v25.9.1`). It builds
+on arm64, repacks, smoke-tests on x64 and arm64, and uploads the tarball as an artifact.
 
 **Later versions, from a GitHub Release:**
 
@@ -88,7 +97,8 @@ This version has **no npm provenance**; the sha256 table above is how it can be 
    `npx npm@latest trust github @asiaostrich/ryugraph --repository AsiaOstrich/ryugraph --file publish.yml --allow-publish`
 3. Create a GitHub Release with tag `v<version>` **targeting the `asiaostrich/v25.9.1` branch**. This
    repository's default branch is upstream's `main`, which has no copy of `publish.yml`; a Release
-   created from `main` runs nothing.
+   created from `main` runs nothing. `publish.yml` calls `arm64-build.yml` (build, repack, smoke on x64
+   and arm64) and publishes the tarball that run produced.
 
 ---
 

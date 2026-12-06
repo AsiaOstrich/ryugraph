@@ -1,0 +1,118 @@
+name: Build and verify @asiaostrich/ryugraph (native linux-arm64)
+
+# AsiaOstrich security repack -- not part of upstream ryugraph. See README.md.
+#
+# Why: upstream's prebuilt/ryujs-linux-arm64.node is a copy of its x86-64 file (its aarch64 job
+# ran on an x86 self-hosted machine), so it cannot load on arm64. This workflow compiles the
+# engine natively on GitHub's free arm64 runner (public repo), then repacks and smoke-tests the
+# tarball on both x64 and arm64.
+#
+# Two ways in, neither publishes by itself:
+#   * workflow_dispatch -- a trial run: build, repack, smoke on both architectures, upload the
+#     tarball as an artifact. Nothing is published.
+#   * workflow_call -- publish.yml (triggered by a GitHub Release) calls this, then publishes the
+#     very tarball this workflow produced and smoke-tested.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64:
+    name: Compile ryujs.node on arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Standard arm64 runners have 14 GB of SSD. Drop preinstalled toolchains this build does not
+      # use, and print the disk before and after so a full disk is visible in the log.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential cmake python3 binutils
+
+      # cmake-js stays ^8 (see the script header for why that needs npm_cmake_js_l=error).
+      # The script asserts ELF e_machine 0xb7, prints the highest GLIBC/GLIBCXX it needs, and
+      # loads the module and runs RETURN 1 on this arm64 machine.
+      - name: Compile and verify
+        run: JOBS=4 asiaostrich/build-linux-arm64-native.sh "$RUNNER_TEMP/ryujs-linux-arm64.node"
+
+      - name: Disk after build
+        if: always()
+        run: df -h /
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ryujs-linux-arm64
+          path: ${{ runner.temp }}/ryujs-linux-arm64.node
+          if-no-files-found: error
+          retention-days: 7
+
+  repack:
+    name: Repack and smoke-test on x64
+    needs: build-arm64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ryujs-linux-arm64
+          path: arm64
+
+      # Fails if upstream's tarball or any of the four other engine binaries differs from
+      # asiaostrich/upstream.json, or if the arm64 file is not an aarch64 ELF that differs from x64.
+      - name: Repack upstream tarball
+        run: node asiaostrich/repack.mjs --arm64 arm64/ryujs-linux-arm64.node --out dist
+
+      - name: Consumer smoke test (x64)
+        run: node asiaostrich/smoke.mjs ./dist/asiaostrich-ryugraph-*.tgz
+
+      - name: Record the arm64 binary and its source
+        run: cat dist/*.build-info.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tarball
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  smoke-arm64:
+    name: Consumer smoke test on arm64
+    needs: repack
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarball
+          path: dist
+
+      # Installs the tarball (install.js copies prebuilt/ryujs-linux-arm64.node into place), checks
+      # it is an arm64 ELF, opens a database and round-trips a row, then the npm audit checks.
+      - name: Consumer smoke test (arm64)
+        run: node asiaostrich/smoke.mjs ./dist/asiaostrich-ryugraph-*.tgz

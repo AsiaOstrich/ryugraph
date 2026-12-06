@@ -4,6 +4,8 @@
  *
  *   1. `npm install <tgz>` into an empty directory — this runs install.js, which
  *      is the step a repack can break (it copies the prebuilt engine into place).
+ *      On Linux it also checks that the installed ryujs.node is an ELF for the machine running
+ *      this (0x3e on x64, 0xb7 on arm64), so on an arm64 machine an x86-64 copy named arm64 fails.
  *   2. require() the package, open an on-disk database, write and read back a row.
  *   3. `npm audit` in that directory: no advisory on tar or cmake-js, and
  *      neither tar nor cmake-js is installed for a consumer at all (cmake-js is
@@ -55,6 +57,16 @@ try {
 const pkgName = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).dependencies;
 const name = Object.keys(pkgName)[0];
 console.log(`smoke: installed ${name}@${pkgName[name]}`);
+
+if (process.platform === "linux") {
+  const want = { x64: 0x3e, arm64: 0xb7 }[process.arch];
+  const node = readFileSync(join(dir, "node_modules", name, "ryujs.node"));
+  if (want === undefined || node.readUInt32BE(0) !== 0x7f454c46 || node.readUInt16LE(18) !== want) {
+    console.error(`smoke: installed ryujs.node is not an ELF for ${process.arch} (e_machine 0x${node.readUInt16LE(18).toString(16)})`);
+    process.exit(1);
+  }
+  console.log(`smoke: installed ryujs.node is an ELF for ${process.arch}`);
+}
 
 // Query in a child process so the native module is loaded exactly as a consumer loads it.
 const probe = `

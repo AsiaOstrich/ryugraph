@@ -1,13 +1,26 @@
 {
-  "$comment": "The exact upstream npm tarball this fork repacks, and the engine binaries it must contain. repack.mjs refuses to produce anything if the downloaded tarball or any binary differs from what is recorded here. Values taken from `npm view ryugraph@25.9.1 dist.integrity` and `shasum -a 256 prebuilt/*` on 2026-10-24.",
+  "$comment": "The exact upstream npm tarball this fork repacks, and the engine binaries it must contain. repack.mjs refuses to produce anything if the downloaded tarball or any binary in `prebuilt` differs from what is recorded here. Values taken from `npm view ryugraph@25.9.1 dist.integrity` and `shasum -a 256 prebuilt/*` on 2026-10-24. `replaced` lists binaries this fork does NOT take from upstream: upstream's linux-arm64 file is a byte-for-byte copy of its linux-x64 file (an x86-64 ELF, its CI job ran on an x86 machine), so it is replaced by one built natively on a GitHub arm64 runner (.github/workflows/arm64-build.yml). Its sha256 is not pinned here because it is produced by the same workflow run that publishes; repack.mjs checks it is an aarch64 ELF, differs from the x64 file and from upstream's bogus one, and writes its sha256 and the workflow run into a build-info file next to the tarball.",
   "name": "ryugraph",
   "version": "25.9.1",
   "integrity": "sha512-a57PixLnfxBvAzlL/eb5kq7mYFBGnEt0erNw4LrnzoFfiyUIg0wh9BdkgCYMsPFAInBhHgTVvhxALVvT/3fLQg==",
   "prebuilt": {
     "ryujs-darwin-arm64.node": "624df4b8cb0f23af661f0245ffe67d21c77e145da767e033be172dce9f3c6138",
     "ryujs-darwin-x64.node": "4af06c9822ad6b7f32ee78c4b5bee9a8f428c39484527dd4e6bd2432563e1ab5",
-    "ryujs-linux-arm64.node": "d03950c6029709d1ccf92f8dc0107d0dcef47a5d5728d74caa7a1989c3b87767",
     "ryujs-linux-x64.node": "d03950c6029709d1ccf92f8dc0107d0dcef47a5d5728d74caa7a1989c3b87767",
     "ryujs-win32-x64.node": "58448df63d4dc7ab23002ae98429ce7e9dde2c7c3f4ca9939888c75887ca026e"
+  },
+  "replaced": {
+    "ryujs-linux-arm64.node": {
+      "upstreamSha256NeverShip": "d03950c6029709d1ccf92f8dc0107d0dcef47a5d5728d74caa7a1989c3b87767",
+      "elfMachine": "0xb7",
+      "mustDifferFrom": "ryujs-linux-x64.node",
+      "builtBy": ".github/workflows/arm64-build.yml",
+      "referenceBuild": {
+        "sha256": "3cfc8bab89d70012a42fffd7f5c00b3a8e76d9764837fc634bde7d15242e9f46",
+        "how": "asiaostrich/build-linux-arm64.sh, ubuntu:24.04 arm64 container, local, 2026-12-06; informational only, not enforced",
+        "maxGlibc": "2.38",
+        "maxGlibcxx": "3.4.32"
+      }
+    }
   }
 }

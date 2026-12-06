@@ -4,10 +4,13 @@ name: Publish @asiaostrich/ryugraph to npm
 #
 # Triggered by publishing a GitHub Release whose tag is `v<version>` (for
 # example `v25.9.1-asiaostrich.1`). Repacks upstream's published
-# ryugraph-25.9.1.tgz (nothing is compiled), installs the result the way a
-# consumer would and checks it, then publishes via OIDC Trusted Publishing —
-# no token. npm generates provenance automatically for trusted publishing
-# (same as EngramGraph's publish.yml, which passes no --provenance flag).
+# ryugraph-25.9.1.tgz, with one engine binary compiled by us: upstream's
+# linux-arm64 file is an x86-64 copy, so arm64-build.yml builds a real aarch64
+# one on a GitHub arm64 runner, repacks, and smoke-tests the tarball on x64 and
+# arm64. This workflow then publishes that exact tarball via OIDC Trusted
+# Publishing — no token. (arm64-build.yml can also be run by hand as a trial
+# that publishes nothing.) npm generates provenance automatically for
+# trusted publishing (same as EngramGraph's publish.yml, which passes no --provenance flag).
 #
 # npm cannot create a package's first version through OIDC, so the first
 # version is published by hand — see README "Releasing". After that, a trusted
@@ -22,8 +25,31 @@ on:
     types: [published]
 
 jobs:
+  check-tag:
+    name: Release tag must equal v<package version>
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          set -e
+          VERSION=$(node -p "require('./tools/nodejs_api/package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
+            echo "Release tag ${GITHUB_REF_NAME} does not match tools/nodejs_api/package.json version ${VERSION} (expected v${VERSION})."
+            exit 1
+          fi
+
+  # Compile the arm64 engine, repack, and smoke-test on x64 and arm64.
+  # Produces the `tarball` artifact that is published below.
+  verify:
+    needs: check-tag
+    uses: ./.github/workflows/arm64-build.yml
+
   publish:
-    name: Repack, verify, publish
+    name: Publish
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -42,24 +68,10 @@ jobs:
       - run: npm install -g npm@latest
       - run: npm --version
 
-      - name: Release tag must equal v<package version>
-        run: |
-          set -e
-          VERSION=$(node -p "require('./tools/nodejs_api/package.json').version")
-          if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
-            echo "Release tag ${GITHUB_REF_NAME} does not match tools/nodejs_api/package.json version ${VERSION} (expected v${VERSION})."
-            exit 1
-          fi
-
-      # Fails if upstream's tarball or any engine binary differs from asiaostrich/upstream.json.
-      - name: Repack upstream tarball
-        run: node asiaostrich/repack.mjs --out dist
-
-      # Installs the tarball into an empty directory (install.js runs), opens a
-      # database and round-trips a row, and fails if npm audit still reports
-      # tar or cmake-js.
-      - name: Consumer smoke test
-        run: node asiaostrich/smoke.mjs ./dist/asiaostrich-ryugraph-*.tgz
+      - uses: actions/download-artifact@v4
+        with:
+          name: tarball
+          path: dist
 
       # The version is a semver prerelease (25.9.1-asiaostrich.N); npm >= 11
       # refuses to publish a prerelease without an explicit --tag. It is the
