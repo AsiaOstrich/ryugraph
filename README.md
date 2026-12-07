@@ -31,6 +31,7 @@ cmake-js and the from-source build fails.
 | `package.json` | `name` `@asiaostrich/ryugraph`; `version` `25.9.1-asiaostrich.3`; `cmake-js` `^7.3.0` → `^8.0.0` and moved to `devDependencies`; `overrides` `tar` `^7.5.24`; `engines.node` `^20.17.0 \|\| >=22.9.0` (cmake-js 8's own requirement); `repository`, `homepage`, `description`, `publishConfig` |
 | `ryu-source/tools/nodejs_api/package.json` | the same, without the `install` script (this is the file `install.js` runs `npm install` in when it builds from source) |
 | `README.md` | this section added |
+| `extensions/<platform>-<arch>/libalgo.ryu_extension` | **added**, five files: ryugraph's ALGO extension (see below) |
 
 Four of the five engine binaries are upstream's, byte for byte. `asiaostrich/upstream.json` records their sha256 and
 `asiaostrich/repack.mjs` refuses to produce a tarball if any of them, or the upstream tarball itself, differs:
@@ -49,6 +50,26 @@ runner, and `repack.mjs --arm64 <file>` puts that file in the tarball after chec
 ELF that differs from both the x64 file and upstream's. Its sha256 is not pinned (it is produced in the same
 workflow run that publishes); `repack.mjs` writes its sha256 and the workflow run URL to
 `<tarball>.build-info.json`. A local build for checking is `asiaostrich/build-linux-arm64.sh` (Docker).
+
+**The ALGO extension is inside the tarball (from `25.9.1-asiaostrich.4`).** ryugraph's `page_rank` and `louvain` live in
+its ALGO extension, which `INSTALL ALGO` downloads from `extension.ryugraph.io` on first use; an intranet cannot reach
+that host. The tarball now carries the file for each platform at
+`extensions/<platform>-<arch>/libalgo.ryu_extension` (`<platform>-<arch>` is `process.platform`-`process.arch`:
+`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`). Load it by path, nothing is downloaded:
+
+```js
+await conn.query(`LOAD EXTENSION "${pkgDir}/extensions/${process.platform}-${process.arch}/libalgo.ryu_extension"`);
+```
+
+Use forward slashes (a backslash path is a parser error on Windows). `asiaostrich/algo.json` records where each file
+comes from. Four are the files already published as `@asiaostrich/engramgraph-algo-<platform>@25.9.0`
+(`asiaostrich/fetch-algo.mjs` refuses a tarball or file whose hash differs from the record); `win32-x64` stays on that
+file because a current MSVC cannot compile the extension (dev-platform #513). `linux-arm64` was never published, so
+`arm64-build.yml` compiles it on the arm64 runner. `repack.mjs --algo <platform>=<file>` adds each file after checking
+its executable format and CPU, refuses a tarball that lacks one of the five (`--algo-omit` exists for local trial runs
+only), and reads them back out of the finished tarball. `asiaostrich/smoke.mjs` fails when the file for the machine it
+runs on is missing, then loads it by path and checks that `page_rank` ranks the hub of a small graph first (and that it
+did not work before the load).
 
 **Where cmake-js is actually used.** Only when `install.js` builds from source: when
 `npm_config_build_from_source` is set, or when there is no `prebuilt/ryujs-<platform>-<arch>.node` for the

@@ -7,6 +7,12 @@
  *      On Linux it also checks that the installed ryujs.node is an ELF for the machine running
  *      this (0x3e on x64, 0xb7 on arm64), so on an arm64 machine an x86-64 copy named arm64 fails.
  *   2. require() the package, open an on-disk database, write and read back a row.
+ *   2b. The ALGO extension this package ships (dev-platform #501): `extensions/<platform>-<arch>/libalgo.ryu_extension`
+ *      must be there for the machine running this -- missing is a failure, never a skip --
+ *      and loading it BY PATH (`LOAD EXTENSION "<file>"`, never INSTALL, so nothing is downloaded)
+ *      must make page_rank work: control arm without the load fails, then the hub of a
+ *      small graph comes out with the highest rank. This is what engramgraph's
+ *      god-nodes / communities / related do.
  *   3. `npm audit` in that directory: no advisory on tar or cmake-js, and
  *      neither tar nor cmake-js is installed for a consumer at all (cmake-js is
  *      only needed to build from source, so it is a dev dependency).
@@ -88,6 +94,50 @@ if (q.status !== 0) {
   console.error(`smoke: database round-trip failed (exit ${q.status})`);
   process.exit(1);
 }
+
+// 2b. The ALGO extension shipped inside the package, loaded by path.
+const algoKey = `${process.platform}-${process.arch}`;
+const algoFile = join(dir, "node_modules", name, "extensions", algoKey, "libalgo.ryu_extension").replace(/\\/g, "/");
+if (!existsSync(algoFile)) {
+  console.error(`smoke: the package has no ALGO extension for ${algoKey} (expected ${algoFile})`);
+  process.exit(1);
+}
+const algoProbe = `
+  const { Database, Connection } = require(${JSON.stringify(name)});
+  const file = ${JSON.stringify(algoFile)};
+  async function open(tag) {
+    const conn = new Connection(new Database(${JSON.stringify(join(dir, "algo-"))} + tag + ".db"));
+    await conn.query("CREATE NODE TABLE N(id STRING, PRIMARY KEY(id))");
+    await conn.query("CREATE REL TABLE E(FROM N TO N)");
+    for (const id of ["hub", "a", "b", "c"]) await conn.query("CREATE (:N {id: '" + id + "'})");
+    for (const id of ["a", "b", "c"]) await conn.query("MATCH (x:N {id: '" + id + "'}), (h:N {id: 'hub'}) CREATE (x)-[:E]->(h)");
+    await conn.query("MATCH (h:N {id: 'hub'}), (x:N {id: 'a'}) CREATE (h)-[:E]->(x)");
+    return conn;
+  }
+  const rank = async (conn) => {
+    await conn.query("CALL project_graph('pg', ['N'], ['E'])");
+    return (await (await conn.query("CALL page_rank('pg') RETURN node.id AS id, rank ORDER BY rank DESC")).getAll());
+  };
+  (async () => {
+    // Control: with no extension loaded page_rank must not exist, or a pass below proves nothing
+    // (the function could be built in, or picked up from ~/.ryu).
+    let controlFailed = false;
+    try { await rank(await open("control")); } catch (e) { controlFailed = true; console.log("smoke: control arm failed as required: " + String(e.message).split("\\n")[0]); }
+    if (!controlFailed) { console.error("smoke: page_rank worked without loading the extension"); process.exit(1); }
+    const conn = await open("experiment");
+    await conn.query('LOAD EXTENSION "' + file + '"');
+    const rows = await rank(conn);
+    console.log("smoke: page_rank rows " + JSON.stringify(rows.map((r) => [r.id, Number(Number(r.rank).toFixed(4))])));
+    if (rows.length !== 4 || rows[0].id !== "hub" || !(Number(rows[0].rank) > Number(rows[1].rank))) { console.error("smoke: hub is not the top-ranked node"); process.exit(1); }
+    process.exit(0);
+  })().catch((e) => { console.error(e); process.exit(1); });
+`;
+const ax = spawnSync(process.execPath, ["-e", algoProbe], { cwd: dir, stdio: "inherit" });
+if (ax.status !== 0) {
+  console.error(`smoke: ALGO extension check failed for ${algoKey} (exit ${ax.status})`);
+  process.exit(1);
+}
+console.log(`smoke: ALGO extension for ${algoKey} loads by path and page_rank ranks the hub first`);
 
 const audit = spawnSync("npm", ["audit", "--json"], { cwd: dir, encoding: "utf8" });
 let report;
