@@ -1,0 +1,11 @@
+{
+  "$comment": "The ALGO extension (libalgo.ryu_extension: page_rank, louvain, ...) that @asiaostrich/ryugraph ships under extensions/<platform>-<arch>/, so engramgraph's god-nodes, communities and related need no download and no separate @asiaostrich/engramgraph-algo-* package (dev-platform #501, decision 932). Four platforms are taken from the already-published @asiaostrich/engramgraph-algo-<platform>@25.9.0 npm tarballs: fetch-algo.mjs refuses any tarball whose sha512 or inner file sha256 differs from what is recorded here (values from `npm view ... dist.integrity` and `shasum -a 256` on 2026-12-07). linux-arm64 was never published to npm, so it is compiled natively by .github/workflows/arm64-build.yml (job build-algo-arm64) and only checked to be an aarch64 ELF; its sha256 is recorded next to the tarball by repack.mjs. win32-x64 stays on the 25.9.0 file because a current MSVC cannot compile it (dev-platform #513).",
+  "extensionVersion": "25.9.0",
+  "platforms": {
+    "darwin-arm64": { "npmPackage": "@asiaostrich/engramgraph-algo-darwin-arm64", "npmIntegrity": "sha512-vtJH082S1+Yz7NdFjVV3ItHan7DUn064NaYyw6W5CyD3xeqge4qE8wgt6JEQYQtG4X0O4X2xhG1fizPCpijPdg==", "sha256": "470aaae2a5fa5b7c1f405f2eeb3539cc517776e9a25a106f6ba05d483ec1496c" },
+    "darwin-x64": { "npmPackage": "@asiaostrich/engramgraph-algo-darwin-x64", "npmIntegrity": "sha512-ojtKc/11d+RB1Wv8B3RBaLgt5g16QV3GcevoZLa5waZ/x3fseYHCYa6Wjn0lAViOxMxMDZfKbzx9m87MMrJqxw==", "sha256": "099287c4f0aa16c75abc311c260a8a480cbe79a52b10affa2fbda0f6a97e1999" },
+    "linux-x64": { "npmPackage": "@asiaostrich/engramgraph-algo-linux-x64", "npmIntegrity": "sha512-oIDcIHB077BaYI4Cx4DdZqstF78prDiDH0mSjx5piE0X+FCOzEx585P/h/ddu7XWQjLvjSUJSxCy6J45vYO8Qw==", "sha256": "479e2a9705ef711c1abcefda63aaacab6585e033dc07378c7b8eb13825bc6be8" },
+    "win32-x64": { "npmPackage": "@asiaostrich/engramgraph-algo-win32-x64", "npmIntegrity": "sha512-01Ty7ck4ysdFA52uWrJABz9VMV0S0p8v7mVbaLnPpeITRh2dCbrtUsrlMHLGkhFybr9ATymMiDGgCTOxtHMb6g==", "sha256": "ca4ecbe8773be3722061c5c5c739973c702579858f742f441efa1531db215821" },
+    "linux-arm64": { "builtBy": ".github/workflows/arm64-build.yml" }
+  }
+}

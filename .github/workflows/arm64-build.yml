@@ -7,6 +7,14 @@ name: Build and verify @asiaostrich/ryugraph (native linux-arm64)
 # engine natively on GitHub's free arm64 runner (public repo), then repacks and smoke-tests the
 # tarball on both x64 and arm64.
 #
+# The same tarball also carries the ALGO extension (libalgo.ryu_extension: page_rank, louvain) for
+# every platform, under extensions/<platform>-<arch>/, so engramgraph's god-nodes, communities and
+# related need no download and no @asiaostrich/engramgraph-algo-* package (dev-platform #501).
+# Four platforms are the files already published as @asiaostrich/engramgraph-algo-<platform>@25.9.0
+# (asiaostrich/fetch-algo.mjs checks them against asiaostrich/algo.json); win32-x64 stays on that file
+# because a current MSVC cannot compile it (dev-platform #513). linux-arm64 was never published, so the
+# build-algo-arm64 job below compiles it natively.
+#
 # Two ways in, neither publishes by itself:
 #   * workflow_dispatch -- a trial run: build, repack, smoke on both architectures, upload the
 #     tarball as an artifact. Nothing is published.
@@ -62,9 +70,54 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Only the extension is built (BUILD_RYU=FALSE): no second copy of the engine. It runs on its own
+  # runner so the 14 GB disk of the engine job is not shared. Not run yet when this was written --
+  # the first run of this workflow is the first time this job is exercised; the arm64 smoke job at the
+  # end is what proves the file loads and ranks.
+  build-algo-arm64:
+    name: Compile libalgo.ryu_extension on arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential cmake python3 binutils
+
+      # Same command engramgraph's algo-packages.yml ran for the other platforms.
+      - name: Compile the ALGO extension
+        run: make extension-release EXTENSION_LIST=algo NUM_THREADS=4
+
+      - name: Verify it is an aarch64 ELF
+        run: |
+          set -e
+          f=extension/algo/build/libalgo.ryu_extension
+          test -f "$f" || { echo "$f was not produced"; find . -name 'libalgo.ryu_extension'; exit 1; }
+          cp "$f" "$RUNNER_TEMP/libalgo.ryu_extension"
+          [ "$(od -An -tx1 -j18 -N1 "$f" | tr -d ' ')" = "b7" ] || { echo "not aarch64 (ELF e_machine)"; exit 1; }
+          echo "ELF e_machine = 0xb7 (aarch64)"
+          echo "highest GLIBC needed:   $(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)"
+          echo "highest GLIBCXX needed: $(objdump -T "$f" | grep -o 'GLIBCXX_[0-9.]*' | sort -Vu | tail -1)"
+          sha256sum "$f"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: algo-linux-arm64
+          path: ${{ runner.temp }}/libalgo.ryu_extension
+          if-no-files-found: error
+          retention-days: 7
+
   repack:
     name: Repack and smoke-test on x64
-    needs: build-arm64
+    needs: [build-arm64, build-algo-arm64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -78,10 +131,26 @@ jobs:
           name: ryujs-linux-arm64
           path: arm64
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: algo-linux-arm64
+          path: algo-linux-arm64
+
+      # The four ALGO extension files already on npm, checked against asiaostrich/algo.json.
+      - name: Fetch the published ALGO extension files
+        run: node asiaostrich/fetch-algo.mjs --out algo-fetched
+
       # Fails if upstream's tarball or any of the four other engine binaries differs from
-      # asiaostrich/upstream.json, or if the arm64 file is not an aarch64 ELF that differs from x64.
+      # asiaostrich/upstream.json, if the arm64 file is not an aarch64 ELF that differs from x64,
+      # or if an ALGO extension is missing, has the wrong format/CPU, or differs from its recorded sha256.
       - name: Repack upstream tarball
-        run: node asiaostrich/repack.mjs --arm64 arm64/ryujs-linux-arm64.node --out dist
+        run: |
+          node asiaostrich/repack.mjs --arm64 arm64/ryujs-linux-arm64.node --out dist \
+            --algo darwin-arm64=algo-fetched/darwin-arm64/libalgo.ryu_extension \
+            --algo darwin-x64=algo-fetched/darwin-x64/libalgo.ryu_extension \
+            --algo linux-x64=algo-fetched/linux-x64/libalgo.ryu_extension \
+            --algo win32-x64=algo-fetched/win32-x64/libalgo.ryu_extension \
+            --algo linux-arm64=algo-linux-arm64/libalgo.ryu_extension
 
       - name: Consumer smoke test (x64)
         run: node asiaostrich/smoke.mjs ./dist/asiaostrich-ryugraph-*.tgz
@@ -113,6 +182,7 @@ jobs:
           path: dist
 
       # Installs the tarball (install.js copies prebuilt/ryujs-linux-arm64.node into place), checks
-      # it is an arm64 ELF, opens a database and round-trips a row, then the npm audit checks.
+      # it is an arm64 ELF, opens a database and round-trips a row, loads extensions/linux-arm64/libalgo.ryu_extension
+      # by path and runs page_rank on it, then the npm audit checks.
       - name: Consumer smoke test (arm64)
         run: node asiaostrich/smoke.mjs ./dist/asiaostrich-ryugraph-*.tgz
